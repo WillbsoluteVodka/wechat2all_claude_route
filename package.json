@@ -1,0 +1,52 @@
+{
+  "name": "@weconnect-community/claude-route",
+  "version": "0.1.0",
+  "description": "Independent downloadable Claude Code route for WeConnect",
+  "license": "MIT",
+  "type": "module",
+  "main": "dist/index.mjs",
+  "exports": {
+    ".": {
+      "import": "./dist/index.mjs"
+    }
+  },
+  "files": [
+    "dist/index.mjs",
+    "weconnect.route.json",
+    "README.md",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md",
+    "docs/claude-route-protocol-review.md"
+  ],
+  "weconnect": {
+    "routeManifest": "./weconnect.route.json",
+    "routeEntrypoint": "."
+  },
+  "scripts": {
+    "build": "tsdown --config tsdown.config.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test tests/*.test.ts",
+    "verify:dist": "node scripts/verify-dist.mjs",
+    "check": "npm run typecheck && npm test && npm run build && npm run verify:dist",
+    "package:release": "node scripts/package-release.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/WillbsoluteVodka/wechat2all_claude_route.git"
+  },
+  "homepage": "https://github.com/WillbsoluteVodka/wechat2all_claude_route#readme",
+  "bugs": {
+    "url": "https://github.com/WillbsoluteVodka/wechat2all_claude_route/issues"
+  },
+  "devDependencies": {
+    "@anthropic-ai/claude-agent-sdk": "0.3.210",
+    "@types/node": "^22.0.0",
+    "tsdown": "^0.21.4",
+    "tsx": "^4.21.0",
+    "typescript": "^5.8.0",
+    "zod": "^4.4.3"
+  }
+}

@@ -1,7 +1,7 @@
 {
   "name": "@weconnect-community/claude-route",
-  "version": "0.1.0",
-  "description": "Independent downloadable Claude Code route for WeConnect",
+  "version": "0.1.1",
+  "description": "Independent downloadable Claude Agent route for WeConnect",
   "license": "MIT",
   "type": "module",
   "main": "dist/index.mjs",
@@ -15,8 +15,7 @@
     "weconnect.route.json",
     "README.md",
     "LICENSE",
-    "THIRD_PARTY_NOTICES.md",
-    "docs/claude-route-protocol-review.md"
+    "THIRD_PARTY_NOTICES.md"
   ],
   "weconnect": {
     "routeManifest": "./weconnect.route.json",

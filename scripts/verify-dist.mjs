@@ -91,4 +91,4 @@ try {
   fs.rmSync(validationStorage, { recursive: true, force: true });
 }
 
-console.log("Verified self-contained Claude Code route artifact.");
+console.log("Verified self-contained Claude Agent route artifact.");

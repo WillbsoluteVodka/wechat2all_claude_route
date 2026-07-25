@@ -1,7 +1,7 @@
-# WeConnect Claude Code Route
+# WeConnect Claude Agent Route
 
-An independently downloadable WeConnect Community route that runs Claude Code
-against a local project or Obsidian vault.
+An independently downloadable WeConnect Community route that runs Anthropic's
+Claude Agent SDK against a local project or Obsidian vault.
 
 The route uses WeConnect only through Route Protocol v1. It owns its connector,
 configuration schema, setup check, session state, dashboard contribution, and
@@ -12,9 +12,9 @@ state or the user's workspace.
 
 1. Install and start WeConnect.
 2. Open **Community**.
-3. Select **Claude Code** and approve its declared permissions.
+3. Select **Claude Agent** and approve its declared permissions.
 4. Click **Install**.
-5. Open the Claude Code route page and run **Refresh** after configuring it.
+5. Open the Claude Agent route page and run **Refresh** after configuring it.
 
 Removing the route from Community makes `/cd claude` unavailable immediately.
 Reinstalling it restores the same route state.
@@ -25,10 +25,9 @@ This package bundles the Claude Agent SDK JavaScript, but deliberately does not
 redistribute Anthropic's large platform-specific Claude Code executable.
 
 - Install Claude Code from Anthropic:
-  https://docs.anthropic.com/en/docs/claude-code/setup
+  https://code.claude.com/docs/en/setup
 - Configure an existing local workspace or Obsidian vault.
-- Configure either an Anthropic API key or explicitly opt in to the local
-  Claude Code account.
+- Configure an Anthropic API key for this third-party integration.
 
 The setup check searches `PATH`, `~/.local/bin/claude`,
 `~/.claude/local/claude`, `/opt/homebrew/bin/claude`, and
@@ -41,17 +40,10 @@ The route registers a `claude` config extension with WeConnect. Values are saved
 in WeConnect's private local environment file and continue to work across route
 uninstall/reinstall.
 
-Minimum API-key setup:
+Required setup:
 
 ```dotenv
 ANTHROPIC_API_KEY=replace-me
-WECHAT2ALL_CLAUDE_WORKDIR=/absolute/path/to/workspace
-```
-
-To use an already authenticated Claude Code account instead:
-
-```dotenv
-WECHAT2ALL_CLAUDE_ALLOW_CLI_AUTH=1
 WECHAT2ALL_CLAUDE_WORKDIR=/absolute/path/to/workspace
 ```
 
@@ -69,8 +61,9 @@ WECHAT2ALL_CLAUDE_PROMPT_FILE=/optional/path/to/prompt.md
 WECHAT2ALL_CLAUDE_EXECUTABLE=/optional/path/to/claude
 ```
 
-CLI account authentication is disabled by default. API keys are masked on
-configuration reads and are never returned to the Community UI.
+Claude subscription/OAuth credentials are deliberately not accepted by this
+third-party route. API keys are masked on configuration reads and are never
+returned to the Community UI.
 
 ## Commands
 
@@ -83,6 +76,26 @@ configuration reads and are never returned to the Community UI.
 Text, images and regular files are supported. Images/files are saved under
 `Wechat_Saved/` inside the configured workspace. Voice messages use their
 transcript only; raw voice files are not forwarded. Video is rejected.
+
+## Permissions and automatic approvals
+
+The permission prompt describes the full authority used by this route:
+
+- **Network:** the Claude executable calls Anthropic. The allowlisted `WebFetch` and
+  `WebSearch` tools can access external websites. In a Git workspace,
+  allowlisted `git pull` and `git push` commands can contact configured remotes.
+- **Filesystem read/write:** Claude can read the configured workspace. The route
+  uses the Agent SDK's `acceptEdits` permission mode, so allowlisted `Write` and
+  `Edit` operations inside that workspace are approved automatically instead
+  of pausing for an interactive confirmation.
+- **Process spawn:** the route starts the user-installed Claude Code executable
+  and its allowlisted tools. In repositories, only the declared Git command
+  patterns are added: `status`, `diff`, `log`, `add`, `commit`, `push`, and
+  `pull`.
+
+Review the selected workspace and its Git remotes before using this route.
+Do not install it if automatic workspace edits or allowlisted remote Git
+operations are outside the authority you want to grant.
 
 ## Isolation and lifecycle
 
@@ -103,9 +116,6 @@ npm run package:release
 ```
 
 `npm run package:release` creates a checksummed archive in `release/`.
-
-See [docs/claude-route-protocol-review.md](docs/claude-route-protocol-review.md)
-for the original protocol review.
 
 Third-party licensing is documented in
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

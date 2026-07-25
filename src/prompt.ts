@@ -28,19 +28,105 @@ const CHINESE_PROMPT = `你是用户通过微信联系的本地个人助理。�
 
 最终回复会作为纯文本发送到手机：保持紧凑，不要使用 Markdown 表格。用户要求拿到本地文件或图片时，必须调用 claude_route 的 send_file 或 send_image 工具，不要只输出路径。`;
 
-export async function ensureClaudePromptFile(config: ClaudeRouteConfig): Promise<void> {
-  try {
-    await fs.access(config.promptFile);
-  } catch {
-    await fs.mkdir(path.dirname(config.promptFile), { recursive: true, mode: 0o700 });
-    await fs.writeFile(
-      config.promptFile,
-      `${config.language === "en" ? ENGLISH_PROMPT : CHINESE_PROMPT}\n`,
-      { encoding: "utf-8", mode: 0o600, flag: "wx" },
-    ).catch(async (error: NodeJS.ErrnoException) => {
-      if (error.code !== "EEXIST") throw error;
-    });
+function isAtOrWithin(root: string, candidate: string): boolean {
+  const relative = path.relative(path.resolve(root), path.resolve(candidate));
+  return relative === ""
+    || (
+      relative !== ".."
+      && !relative.startsWith(`..${path.sep}`)
+      && !path.isAbsolute(relative)
+    );
+}
+
+function isNestedPath(root: string, candidate: string): boolean {
+  return path.resolve(root) !== path.resolve(candidate)
+    && isAtOrWithin(root, candidate);
+}
+
+function assertLexicallyAllowed(config: ClaudeRouteConfig): void {
+  if (!config.allowedPromptRoots.some((root) =>
+    isNestedPath(root, config.promptFile)
+  )) {
+    throw new Error(
+      "Claude prompt file must be inside the configured workspace "
+      + "or the Claude route storage directory.",
+    );
   }
+}
+
+async function canonicalAllowedRoots(
+  roots: readonly string[],
+): Promise<string[]> {
+  const canonical: string[] = [];
+  for (const root of roots) {
+    try {
+      canonical.push(await fs.realpath(root));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+  }
+  return canonical;
+}
+
+async function assertCanonicalParentAllowed(
+  config: ClaudeRouteConfig,
+): Promise<void> {
+  const parent = await fs.realpath(path.dirname(config.promptFile));
+  const roots = await canonicalAllowedRoots(config.allowedPromptRoots);
+  if (!roots.some((root) => isAtOrWithin(root, parent))) {
+    throw new Error(
+      "Claude prompt file resolves outside the configured workspace "
+      + "or route storage directory.",
+    );
+  }
+}
+
+async function assertRegularPromptFile(config: ClaudeRouteConfig): Promise<void> {
+  const stats = await fs.lstat(config.promptFile);
+  if (stats.isSymbolicLink()) {
+    throw new Error("Claude prompt file cannot be a symbolic link.");
+  }
+  if (!stats.isFile()) {
+    throw new Error("Claude prompt path is not a regular file.");
+  }
+  const resolved = await fs.realpath(config.promptFile);
+  const roots = await canonicalAllowedRoots(config.allowedPromptRoots);
+  if (!roots.some((root) => isNestedPath(root, resolved))) {
+    throw new Error(
+      "Claude prompt file resolves outside the configured workspace "
+      + "or route storage directory.",
+    );
+  }
+}
+
+export async function ensureClaudePromptFile(config: ClaudeRouteConfig): Promise<void> {
+  assertLexicallyAllowed(config);
+  try {
+    await assertRegularPromptFile(config);
+    return;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+
+  try {
+    await assertCanonicalParentAllowed(config);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      throw new Error(
+        "The configured Claude prompt directory must already exist inside "
+        + "the workspace or route storage directory.",
+      );
+    }
+    throw error;
+  }
+  await fs.writeFile(
+    config.promptFile,
+    `${config.language === "en" ? ENGLISH_PROMPT : CHINESE_PROMPT}\n`,
+    { encoding: "utf-8", mode: 0o600, flag: "wx" },
+  ).catch(async (error: NodeJS.ErrnoException) => {
+    if (error.code !== "EEXIST") throw error;
+  });
+  await assertRegularPromptFile(config);
 }
 
 export async function loadClaudeSystemPrompt(config: ClaudeRouteConfig): Promise<string> {
@@ -51,6 +137,7 @@ export async function loadClaudeSystemPrompt(config: ClaudeRouteConfig): Promise
     prompt,
     "",
     `Write the final reply in ${language}.`,
-    `Standing instructions are stored at ${config.promptFile}. When the user states a durable preference, update that file with Edit and confirm the change.`,
+    "Standing instructions are loaded by the route. Do not try to read or edit "
+      + "the route prompt file directly.",
   ].join("\n");
 }

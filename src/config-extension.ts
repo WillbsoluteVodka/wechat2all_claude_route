@@ -14,7 +14,6 @@ export interface ClaudeRouteConfigSnapshot {
   maxTurns: number;
   maxBudgetUsd: number;
   timeoutMs: number;
-  allowCliAuth: boolean;
   executable: string | null;
 }
 
@@ -29,7 +28,6 @@ const fields = {
   maxTurns: "WECHAT2ALL_CLAUDE_MAX_TURNS",
   maxBudgetUsd: "WECHAT2ALL_CLAUDE_MAX_BUDGET_USD",
   timeoutMs: "WECHAT2ALL_CLAUDE_TIMEOUT_MS",
-  allowCliAuth: "WECHAT2ALL_CLAUDE_ALLOW_CLI_AUTH",
   executable: "WECHAT2ALL_CLAUDE_EXECUTABLE",
 } as const;
 
@@ -91,25 +89,9 @@ function optionalNumber(
   return String(parsed);
 }
 
-function optionalBoolean(value: unknown, label: string): string | null | undefined {
-  if (value === undefined) return undefined;
-  if (value === null || value === "") return null;
-  if (typeof value === "boolean") return value ? "1" : "0";
-  if (typeof value === "string") {
-    const normalized = value.trim().toLowerCase();
-    if (["1", "true", "yes", "on"].includes(normalized)) return "1";
-    if (["0", "false", "no", "off"].includes(normalized)) return "0";
-  }
-  throw new Error(`${label} must be a boolean or null.`);
-}
-
 function numberOr(value: string | undefined, fallback: number): number {
   const parsed = value === undefined ? Number.NaN : Number(value);
   return Number.isFinite(parsed) ? parsed : fallback;
-}
-
-function enabled(value: string | undefined): boolean {
-  return ["1", "true", "yes", "on"].includes(value?.trim().toLowerCase() ?? "");
 }
 
 function maskSecret(value: string | undefined) {
@@ -167,7 +149,6 @@ export const claudeRouteConfigExtension: RouteConfigExtensionV1 = {
         "claude.timeoutMs",
         { min: 1_000, max: 24 * 60 * 60_000, integer: true },
       ),
-      allowCliAuth: optionalBoolean(config.allowCliAuth, "claude.allowCliAuth"),
       executable: optionalString(config.executable, "claude.executable"),
     };
   },
@@ -188,7 +169,6 @@ export const claudeRouteConfigExtension: RouteConfigExtensionV1 = {
       maxTurns: numberOr(env.WECHAT2ALL_CLAUDE_MAX_TURNS, 40),
       maxBudgetUsd: numberOr(env.WECHAT2ALL_CLAUDE_MAX_BUDGET_USD, 1),
       timeoutMs: numberOr(env.WECHAT2ALL_CLAUDE_TIMEOUT_MS, 10 * 60_000),
-      allowCliAuth: enabled(env.WECHAT2ALL_CLAUDE_ALLOW_CLI_AUTH),
       executable: env.WECHAT2ALL_CLAUDE_EXECUTABLE ?? null,
     };
   },

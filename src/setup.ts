@@ -96,18 +96,15 @@ export function createClaudeSetupController(
                 : "Set WECHAT2ALL_CLAUDE_WORKDIR to a local workspace or Obsidian vault.",
               section: "Workspace",
             });
-        items.push(config.apiKeyConfigured || config.allowCliAuth
+        items.push(config.apiKeyConfigured
           ? {
               status: "pass",
-              message: config.apiKeyConfigured
-                ? "ANTHROPIC_API_KEY is configured."
-                : "Claude Code account authentication is explicitly enabled.",
+              message: "ANTHROPIC_API_KEY is configured.",
               section: "Authentication",
             }
           : {
               status: "missing",
-              message:
-                "Set ANTHROPIC_API_KEY, or explicitly enable WECHAT2ALL_CLAUDE_ALLOW_CLI_AUTH=1.",
+              message: "Set ANTHROPIC_API_KEY for this Community route.",
               section: "Authentication",
             });
 

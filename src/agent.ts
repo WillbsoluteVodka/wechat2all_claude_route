@@ -8,6 +8,7 @@ import {
 } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
 
+import { claudeChildEnvFromHost } from "./config.js";
 import { isExecutableFile } from "./executable.js";
 import type {
   ClaudeAgentAvailability,
@@ -24,6 +25,10 @@ interface RunCollector {
 
 type UnknownMessage = Record<string, unknown>;
 
+export interface ClaudeAgentSdkRunnerOptions {
+  query?: typeof query;
+}
+
 function textResult(text: string) {
   return { content: [{ type: "text" as const, text }] };
 }
@@ -34,6 +39,15 @@ function stringValue(value: unknown): string | undefined {
 
 function numberValue(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+export function claudeSdkEnvironment(
+  config: ClaudeAgentRunRequest["config"],
+): NodeJS.ProcessEnv {
+  return {
+    ...claudeChildEnvFromHost(config.runtimeEnv ?? {}),
+    CLAUDE_AGENT_SDK_CLIENT_APP: "wechat2all-claude-route",
+  };
 }
 
 function errorText(message: UnknownMessage): string | undefined {
@@ -160,9 +174,15 @@ async function workspaceGitTools(workdir: string): Promise<string[]> {
 
 export class ClaudeAgentSdkRunner implements ClaudeAgentRunner {
   private readonly activeControllers = new Set<AbortController>();
+  private readonly query: typeof query;
   private stopped = false;
 
-  constructor(private readonly config: ClaudeAgentRunRequest["config"]) {}
+  constructor(
+    private readonly config: ClaudeAgentRunRequest["config"],
+    options: ClaudeAgentSdkRunnerOptions = {},
+  ) {
+    this.query = options.query ?? query;
+  }
 
   async availability(): Promise<ClaudeAgentAvailability> {
     if (this.stopped) {
@@ -188,10 +208,10 @@ export class ClaudeAgentSdkRunner implements ClaudeAgentRunner {
           "Claude Code executable is unavailable. Install Claude Code or set WECHAT2ALL_CLAUDE_EXECUTABLE.",
       };
     }
-    if (!this.config.apiKeyConfigured && !this.config.allowCliAuth) {
+    if (!this.config.apiKeyConfigured) {
       return {
         available: false,
-        reason: "ANTHROPIC_API_KEY is not configured. CLI-account auth is disabled by default.",
+        reason: "ANTHROPIC_API_KEY is not configured.",
       };
     }
     return { available: true };
@@ -218,9 +238,6 @@ export class ClaudeAgentSdkRunner implements ClaudeAgentRunner {
     let costUsd: number | undefined;
     let turns: number | undefined;
     let resultError: string | undefined;
-    const additionalDirectories = [...new Set([
-      path.dirname(request.config.promptFile),
-    ])];
     const allowedTools = [
       "Read",
       "Write",
@@ -237,7 +254,7 @@ export class ClaudeAgentSdkRunner implements ClaudeAgentRunner {
     ];
 
     try {
-      const stream = query({
+      const stream = this.query({
         prompt: request.prompt,
         options: {
           abortController,
@@ -253,14 +270,9 @@ export class ClaudeAgentSdkRunner implements ClaudeAgentRunner {
             claude_route: createRouteMcpServer(request, collector),
           },
           permissionMode: "acceptEdits",
-          additionalDirectories,
           maxTurns: request.config.maxTurns,
           maxBudgetUsd: request.config.maxBudgetUsd,
-          env: {
-            ...process.env,
-            ...request.config.runtimeEnv,
-            CLAUDE_AGENT_SDK_CLIENT_APP: "wechat2all-claude-route",
-          },
+          env: claudeSdkEnvironment(request.config),
           ...(request.config.model ? { model: request.config.model } : {}),
           ...(request.resumeSessionId ? { resume: request.resumeSessionId } : {}),
           pathToClaudeCodeExecutable: request.config.claudeExecutable as string,

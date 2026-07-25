@@ -3,6 +3,8 @@ export type ClaudeRouteLanguage = "en" | "zh";
 export interface ClaudeRouteConfig {
   workdir?: string;
   promptFile: string;
+  /** Roots from which the route itself may load its private standing prompt. */
+  allowedPromptRoots: string[];
   model?: string;
   language: ClaudeRouteLanguage;
   sessionWindowMs: number;
@@ -11,7 +13,6 @@ export interface ClaudeRouteConfig {
   maxBudgetUsd: number;
   timeoutMs: number;
   apiKeyConfigured: boolean;
-  allowCliAuth: boolean;
   claudeExecutable?: string;
   runtimeEnv?: NodeJS.ProcessEnv;
 }

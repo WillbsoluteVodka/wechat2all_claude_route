@@ -11,13 +11,13 @@ export function createClaudeDashboard(
 ): RouteDashboardContributionV1 {
   return {
     agent: {
-      name: "Claude Code Route",
+      name: "Claude Agent Route",
       kind: "Claude Agent SDK",
       status: env.WECHAT2ALL_CLAUDE_WORKDIR || env.WECHAT2ALL_CLAUDE_VAULT
         ? "configured"
         : "needs-config",
       description:
-        "Community-installed Claude Code route for a local workspace or Obsidian vault.",
+        "Community-installed Claude Agent route for a local workspace or Obsidian vault.",
     },
     management: {
       setupCheck: true,
@@ -59,7 +59,7 @@ export function createClaudeRouteDefinition(profileId: string): RuntimeRoute {
       systemPrompt:
         "Claude Agent SDK + Obsidian vault，通过主 Router 的 /cd claude 进入。",
       description:
-        "Community-installed Claude Code route for a local workspace or Obsidian vault.",
+        "Community-installed Claude Agent route for a local workspace or Obsidian vault.",
       community: true,
     },
   };

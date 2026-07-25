@@ -22,10 +22,10 @@ export const CLAUDE_ROUTE_MANIFEST: RouteManifestV1 = {
   protocolVersion: 1,
   id: CLAUDE_ROUTE_ID,
   packageName: "@weconnect-community/claude-route",
-  displayName: "Claude Code",
-  version: "0.1.0",
+  displayName: "Claude Agent",
+  version: "0.1.1",
   description:
-    "Run Claude Code from WeChat against a local workspace or Obsidian vault.",
+    "Run a Claude Agent from WeChat against a local workspace or Obsidian vault.",
   license: "MIT",
   author: {
     name: "WillbsoluteVodka",
@@ -46,7 +46,9 @@ export const CLAUDE_ROUTE_MANIFEST: RouteManifestV1 = {
   permissions: [
     {
       name: "network",
-      reason: "Call Anthropic through the user-installed Claude Code executable.",
+      reason:
+        "Call Anthropic, use WebFetch/WebSearch, and contact remote Git hosts " +
+        "when Claude runs an allowlisted git pull or push.",
     },
     {
       name: "filesystem:read",
@@ -54,11 +56,15 @@ export const CLAUDE_ROUTE_MANIFEST: RouteManifestV1 = {
     },
     {
       name: "filesystem:write",
-      reason: "Persist route sessions and edit files in the configured workspace.",
+      reason:
+        "Persist route sessions and automatically approve Write/Edit changes " +
+        "inside the configured workspace through Claude Code acceptEdits mode.",
     },
     {
       name: "process:spawn",
-      reason: "Run the user-installed Claude Code executable and approved tools.",
+      reason:
+        "Run the user-installed Claude Code executable, its allowlisted tools, " +
+        "and git status/diff/log/add/commit/push/pull commands in Git workspaces.",
     },
   ],
 };

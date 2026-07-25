@@ -47,7 +47,6 @@ const expectedFiles = [
   "README.md",
   "THIRD_PARTY_NOTICES.md",
   "dist/index.mjs",
-  "docs/claude-route-protocol-review.md",
   "package.json",
   "weconnect.route.json",
 ].sort();

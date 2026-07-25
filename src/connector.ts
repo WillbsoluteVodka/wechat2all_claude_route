@@ -124,11 +124,106 @@ function safeFileName(value: string): string {
   return `${stem.slice(0, 96)}${extension}`;
 }
 
-async function atomicWrite(filePath: string, data: Buffer): Promise<void> {
-  const tempPath = `${filePath}.${process.pid}.${randomUUID()}.tmp`;
+function containedPath(rootPath: string, candidatePath: string): boolean {
+  const relative = path.relative(rootPath, candidatePath);
+  return relative === "" ||
+    (!path.isAbsolute(relative) && relative !== ".." && !relative.startsWith(`..${path.sep}`));
+}
+
+function containmentError(label: string): Error {
+  return new Error(`${label} resolves outside the configured Claude workspace.`);
+}
+
+async function rejectSymbolicLink(filePath: string, label: string): Promise<void> {
   try {
-    await fs.writeFile(tempPath, data, { mode: 0o600, flag: "wx" });
-    await fs.rename(tempPath, filePath);
+    const stats = await fs.lstat(filePath);
+    if (stats.isSymbolicLink()) {
+      throw new Error(`${label} must not be a symbolic link.`);
+    }
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+    throw error;
+  }
+}
+
+/** @internal Exported for the route's security regression tests. */
+export async function resolveAttachmentSaveDirectory(workdir: string): Promise<{
+  workdirRealPath: string;
+  saveDirRealPath: string;
+}> {
+  const workdirRealPath = await fs.realpath(workdir);
+  if (!(await fs.stat(workdirRealPath)).isDirectory()) {
+    throw new Error("The configured Claude workspace is not a directory.");
+  }
+
+  const saveDirPath = path.join(workdirRealPath, "Wechat_Saved");
+  try {
+    await fs.mkdir(saveDirPath, { mode: 0o700 });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+  }
+  await rejectSymbolicLink(saveDirPath, "Wechat_Saved");
+  if (!(await fs.lstat(saveDirPath)).isDirectory()) {
+    throw new Error("Wechat_Saved must be a directory.");
+  }
+  const saveDirRealPath = await fs.realpath(saveDirPath);
+  if (!containedPath(workdirRealPath, saveDirRealPath) || saveDirRealPath === workdirRealPath) {
+    throw containmentError("Wechat_Saved");
+  }
+  return { workdirRealPath, saveDirRealPath };
+}
+
+/** @internal Exported for the route's security regression tests. */
+export async function writeAttachmentFileSecurely(params: {
+  filePath: string;
+  data: Buffer;
+  workdirRealPath: string;
+  saveDirRealPath: string;
+}): Promise<void> {
+  const parentRealPath = await fs.realpath(path.dirname(params.filePath));
+  if (
+    parentRealPath !== params.saveDirRealPath ||
+    !containedPath(params.workdirRealPath, parentRealPath)
+  ) {
+    throw containmentError("Attachment target directory");
+  }
+  await rejectSymbolicLink(params.filePath, "Attachment target");
+
+  const tempPath = `${params.filePath}.${process.pid}.${randomUUID()}.tmp`;
+  if (!containedPath(params.saveDirRealPath, tempPath)) {
+    throw containmentError("Attachment temporary file");
+  }
+  try {
+    await fs.writeFile(tempPath, params.data, { mode: 0o600, flag: "wx" });
+    await rejectSymbolicLink(tempPath, "Attachment temporary file");
+    if ((await fs.realpath(path.dirname(tempPath))) !== params.saveDirRealPath) {
+      throw containmentError("Attachment temporary file directory");
+    }
+    // Recheck the destination after writing the temporary file. link() commits
+    // without replacing an attacker-created symlink or any other existing path.
+    await rejectSymbolicLink(params.filePath, "Attachment target");
+    try {
+      await fs.link(tempPath, params.filePath);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "EEXIST") {
+        await rejectSymbolicLink(params.filePath, "Attachment target");
+        throw new Error("Attachment target already exists.");
+      }
+      throw error;
+    }
+    const targetStats = await fs.lstat(params.filePath);
+    if (targetStats.isSymbolicLink() || !targetStats.isFile()) {
+      await fs.rm(params.filePath, { force: true }).catch(() => undefined);
+      throw new Error("Attachment target must be a regular file, not a symbolic link.");
+    }
+    const targetRealPath = await fs.realpath(params.filePath);
+    if (
+      !containedPath(params.workdirRealPath, targetRealPath) ||
+      !containedPath(params.saveDirRealPath, targetRealPath)
+    ) {
+      await fs.rm(params.filePath, { force: true }).catch(() => undefined);
+      throw containmentError("Attachment target");
+    }
   } finally {
     await fs.rm(tempPath, { force: true }).catch(() => undefined);
   }
@@ -175,17 +270,22 @@ async function stageAttachments(params: {
   }
 
   const workdir = params.config.workdir as string;
-  const saveDir = path.join(workdir, "Wechat_Saved");
-  await fs.mkdir(saveDir, { recursive: true });
+  const { workdirRealPath, saveDirRealPath } =
+    await resolveAttachmentSaveDirectory(workdir);
   const staged: StagedAttachment[] = [];
   for (const item of supported) {
     const originalName = item.fileName ?? path.basename(item.filePath ?? "attachment.bin");
     const fileName = `${Date.now()}-${randomUUID().slice(0, 8)}-${safeFileName(originalName)}`;
-    const filePath = path.join(saveDir, fileName);
-    await atomicWrite(filePath, item.data);
+    const filePath = path.join(saveDirRealPath, fileName);
+    await writeAttachmentFileSecurely({
+      filePath,
+      data: item.data,
+      workdirRealPath,
+      saveDirRealPath,
+    });
     staged.push({
       kind: stagedKind(item) as "image" | "file",
-      relativePath: path.relative(workdir, filePath),
+      relativePath: path.relative(workdirRealPath, filePath),
       fileName,
       size: item.size,
     });
@@ -270,7 +370,7 @@ export function createClaudeRouteConnector(
       `workspace: ${opts.config.workdir ?? "not configured"}`,
       `model: ${opts.config.model ?? "default"}`,
       `language: ${opts.config.language}`,
-      `auth: ${opts.config.apiKeyConfigured ? "ANTHROPIC_API_KEY" : opts.config.allowCliAuth ? "CLI auth (opt-in)" : "not configured"}`,
+      `auth: ${opts.config.apiKeyConfigured ? "ANTHROPIC_API_KEY" : "not configured"}`,
       `session: ${session ? `active, ${formatDuration(opts.config.sessionWindowMs - (timestamp - session.updatedAt))} left` : "none"}`,
       `session window: ${formatDuration(opts.config.sessionWindowMs)}`,
       `media cap: ${Math.round(opts.config.maxMediaBytes / 1024 / 1024)} MB`,

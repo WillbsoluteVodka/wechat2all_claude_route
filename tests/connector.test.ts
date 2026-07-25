@@ -10,7 +10,11 @@ import type {
   RuntimeMessage,
 } from "../src/host.js";
 
-import { createClaudeRouteConnector } from "../src/connector.js";
+import {
+  createClaudeRouteConnector,
+  resolveAttachmentSaveDirectory,
+  writeAttachmentFileSecurely,
+} from "../src/connector.js";
 import { createClaudeRouteDefinition } from "../src/route.js";
 import type {
   ClaudeAgentRunRequest,
@@ -37,9 +41,11 @@ class MemorySessionStore implements ClaudeSessionStore {
 }
 
 function config(workdir?: string): ClaudeRouteConfig {
+  const promptRoot = workdir ?? os.tmpdir();
   return {
     workdir,
-    promptFile: path.join(workdir ?? os.tmpdir(), ".wechat2all-claude-prompt.md"),
+    promptFile: path.join(promptRoot, ".wechat2all-claude-prompt.md"),
+    allowedPromptRoots: [promptRoot],
     language: "zh",
     sessionWindowMs: 15 * 60_000,
     maxMediaBytes: 50 * 1024 * 1024,
@@ -47,7 +53,6 @@ function config(workdir?: string): ClaudeRouteConfig {
     maxBudgetUsd: 1,
     timeoutMs: 60_000,
     apiKeyConfigured: true,
-    allowCliAuth: false,
   };
 }
 
@@ -273,6 +278,100 @@ test("image input is copied into Wechat_Saved and output media is returned", asy
   const media = actions.find((item) => item.type === "send_media");
   assert.ok(media && media.type === "send_media");
   assert.equal(media.filePath, outputPath);
+});
+
+test("attachment staging rejects a symlinked Wechat_Saved directory", {
+  skip: process.platform === "win32",
+}, async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "wechat2all-claude-symlink-dir-"));
+  const outside = await fs.mkdtemp(path.join(os.tmpdir(), "wechat2all-claude-outside-"));
+  await fs.symlink(outside, path.join(dir, "Wechat_Saved"), "dir");
+  let runs = 0;
+  const runner: ClaudeAgentRunner = {
+    async run() {
+      runs += 1;
+      return { outputs: [] };
+    },
+  };
+  const connector = createClaudeRouteConnector({
+    id: "claude-route",
+    config: config(dir),
+    runner,
+    sessions: new MemorySessionStore(),
+  });
+
+  const actions = await connector.handleMessage(message({
+    kind: "image",
+    text: "inspect",
+    attachments: [{
+      id: "image-1",
+      kind: "image",
+      fileName: "photo.jpg",
+      size: 4,
+      raw: {} as RuntimeMessage["attachments"][number]["raw"],
+    }],
+  }), context({
+    downloadMessageMedia: async () => [{
+      id: "cached",
+      messageId: "message-1",
+      attachmentId: "image-1",
+      kind: "image",
+      fileName: "photo.jpg",
+      mimeType: "image/jpeg",
+      size: 4,
+      data: Buffer.from("jpeg"),
+    }],
+  }));
+
+  assert.match(sentText(actions), /Wechat_Saved must not be a symbolic link/);
+  assert.equal(runs, 0);
+  assert.deepEqual(await fs.readdir(outside), []);
+});
+
+test("secure attachment write rejects a symbolic-link target", {
+  skip: process.platform === "win32",
+}, async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "wechat2all-claude-symlink-target-"));
+  const outside = path.join(
+    await fs.mkdtemp(path.join(os.tmpdir(), "wechat2all-claude-outside-target-")),
+    "outside.txt",
+  );
+  await fs.writeFile(outside, "outside");
+  const { workdirRealPath, saveDirRealPath } =
+    await resolveAttachmentSaveDirectory(dir);
+  const target = path.join(saveDirRealPath, "attachment.txt");
+  await fs.symlink(outside, target, "file");
+
+  await assert.rejects(
+    writeAttachmentFileSecurely({
+      filePath: target,
+      data: Buffer.from("replacement"),
+      workdirRealPath,
+      saveDirRealPath,
+    }),
+    /Attachment target must not be a symbolic link/,
+  );
+  assert.equal(await fs.readFile(outside, "utf8"), "outside");
+  assert.equal((await fs.lstat(target)).isSymbolicLink(), true);
+});
+
+test("secure attachment write enforces realpath containment", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "wechat2all-claude-containment-"));
+  const outside = await fs.mkdtemp(path.join(os.tmpdir(), "wechat2all-claude-outside-write-"));
+  const { workdirRealPath, saveDirRealPath } =
+    await resolveAttachmentSaveDirectory(dir);
+  const target = path.join(outside, "escaped.txt");
+
+  await assert.rejects(
+    writeAttachmentFileSecurely({
+      filePath: target,
+      data: Buffer.from("escaped"),
+      workdirRealPath,
+      saveDirRealPath,
+    }),
+    /resolves outside the configured Claude workspace/,
+  );
+  await assert.rejects(fs.access(target));
 });
 
 test("missing workspace and video fail locally without invoking Claude", async () => {

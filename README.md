@@ -14,7 +14,8 @@ state or the user's workspace.
 2. Open **Community**.
 3. Select **Claude Agent** and approve its declared permissions.
 4. Click **Install**.
-5. Open the Claude Agent route page and run **Refresh** after configuring it.
+5. Open the Claude Agent route page, enter the API key and workspace, save them,
+   then run **Refresh**.
 
 Removing the route from Community makes `/cd claude` unavailable immediately.
 Reinstalling it restores the same route state.
@@ -36,8 +37,9 @@ The setup check searches `PATH`, `~/.local/bin/claude`,
 
 ## Configuration
 
-The route registers a `claude` config extension with WeConnect. Values are saved
-in WeConnect's private local environment file and continue to work across route
+The route declares its own configuration controls through Route Protocol v1.
+Open its route page in WeConnect to set the values below; they are saved in
+WeConnect's private local environment file and continue to work across route
 uninstall/reinstall.
 
 Required setup:

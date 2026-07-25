@@ -23,7 +23,7 @@ export const CLAUDE_ROUTE_MANIFEST: RouteManifestV1 = {
   id: CLAUDE_ROUTE_ID,
   packageName: "@weconnect-community/claude-route",
   displayName: "Claude Agent",
-  version: "0.1.1",
+  version: "0.1.2",
   description:
     "Run a Claude Agent from WeChat against a local workspace or Obsidian vault.",
   license: "MIT",

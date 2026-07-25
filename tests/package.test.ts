@@ -33,6 +33,31 @@ test("package owns config, setup and lifecycle without declaring itself built-in
   });
 
   assert.equal(instance.config?.key, "claude");
+  const controls = instance.dashboard?.management?.configControls ?? [];
+  assert.deepEqual(
+    controls.map((control) => [
+      control.field,
+      control.kind ?? (control.values ? "select" : "text"),
+    ]),
+    [
+      ["apiKey", "secret"],
+      ["workdir", "text"],
+      ["language", "select"],
+      ["model", "text"],
+      ["executable", "text"],
+      ["promptFile", "text"],
+      ["sessionWindowMinutes", "number"],
+      ["maxMediaMb", "number"],
+      ["maxTurns", "number"],
+      ["maxBudgetUsd", "number"],
+      ["timeoutMs", "number"],
+    ],
+  );
+  assert.equal(
+    controls.find((control) => control.field === "apiKey")?.clearable,
+    true,
+  );
+  assert.equal(instance.dashboard?.agent?.status, "configured");
   assert.equal(instance.setupCheck?.snapshot().status, "idle");
   assert.equal(instance.route.metadata?.community, true);
   assert.notEqual(instance.route.metadata?.builtIn, true);
@@ -40,4 +65,26 @@ test("package owns config, setup and lifecycle without declaring itself built-in
   assert.equal(instance.setupCheck?.snapshot().status, "ready");
   assert.equal(instance.setupCheck?.snapshot().exitCode, 0);
   await instance.lifecycle?.stop?.();
+});
+
+test("dashboard stays needs-config until both API key and workspace are set", () => {
+  const baseContext = {
+    profileId: "test",
+    storageDir: path.join(os.tmpdir(), "weconnect-claude-dashboard"),
+    logger: { debug() {}, info() {}, warn() {}, error() {} },
+  };
+
+  const withoutKey = routePackage.create({
+    ...baseContext,
+    env: { WECHAT2ALL_CLAUDE_WORKDIR: "/tmp/project" },
+  });
+  assert.equal(withoutKey.dashboard?.agent?.status, "needs-config");
+  withoutKey.lifecycle?.stop?.();
+
+  const withoutWorkspace = routePackage.create({
+    ...baseContext,
+    env: { ANTHROPIC_API_KEY: "sk-ant-test" },
+  });
+  assert.equal(withoutWorkspace.dashboard?.agent?.status, "needs-config");
+  withoutWorkspace.lifecycle?.stop?.();
 });

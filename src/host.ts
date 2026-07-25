@@ -200,11 +200,15 @@ export interface RouteDashboardContributionV1 {
       configKey: string;
       field: string;
       label: string;
-      values: Array<{
+      kind?: "select" | "text" | "secret" | "number";
+      values?: Array<{
         value: string;
         label: string;
         title?: string;
       }>;
+      placeholder?: string;
+      description?: string;
+      clearable?: boolean;
     }>;
     manualPermissions?: Array<{
       title: string;
